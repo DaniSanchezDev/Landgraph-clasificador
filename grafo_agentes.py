@@ -217,7 +217,9 @@ async def crear_grafo():
     # ----------------------------------------------
 
     tools_listado = obtener_herramientas([
-        "listar_archivos_tema"
+        "listar_archivos_tema",
+        "listar_archivos_recepcion"
+
     ])
 
     agente_listado = create_react_agent(
@@ -319,16 +321,23 @@ async def crear_grafo():
         instrucciones = SystemMessage(content=f"""
         Eres un agente encargado de consultar documentos.
 
-        El usuario quiere conocer los archivos de una
-        categoría temática.
+        Puedes realizar dos tipos de consultas:
+
+        1. Si el usuario quiere consultar los documentos
+        pendientes de clasificación en recepción,
+        utiliza listar_archivos_recepcion.
+
+        2. Si el usuario quiere consultar los documentos
+        de una categoría temática, utiliza
+        listar_archivos_tema.
 
         Las categorías disponibles son:
         {", ".join(TEMAS)}
 
-        Utiliza listar_archivos_tema para consultar
-        los documentos de la categoría solicitada.
-
         No inventes archivos ni resultados.
+
+        Utiliza siempre la herramienta correspondiente
+        a la consulta del usuario.
 
         Devuelve al usuario el listado obtenido.
         """)
