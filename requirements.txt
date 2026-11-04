@@ -1,0 +1,6 @@
+langchain-google-genai
+langchain-mcp-adapters
+langchain-ollama
+langgraph
+mcp<2
+python-dotenv
