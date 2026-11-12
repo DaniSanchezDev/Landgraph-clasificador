@@ -1,312 +1,90 @@
-
-from mcp.server.fastmcp import FastMCP
+"""Servidor MCP: implementa todas las tools que usan los agentes."""
 
 import os
 import shutil
 
+from mcp.server.fastmcp import FastMCP
 
-# ==================================================
-# 1. CONFIGURACIÓN
-# ==================================================
+from config import TEMAS
 
-HOST = "127.0.0.1"
-PORT = 8000
+BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "documentos")
+DESCARGAS = os.path.join(BASE, "descargas")
+RECEPCION = os.path.join(BASE, "recepcion")
+TEMAS_DIR = os.path.join(BASE, "temas")
 
-# Directorio donde se encuentra este archivo.
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+for carpeta in (DESCARGAS, RECEPCION, TEMAS_DIR):
+    os.makedirs(carpeta, exist_ok=True)
 
-# Directorios de trabajo.
-DOCUMENTOS_DIR = os.path.join(BASE_DIR, "documentos")
-
-DESCARGAS_DIR = os.path.join(DOCUMENTOS_DIR, "descargas")
-RECEPCION_DIR = os.path.join(DOCUMENTOS_DIR, "recepcion")
-TEMAS_DIR = os.path.join(DOCUMENTOS_DIR, "temas")
-
-# Temas permitidos para clasificar los documentos.
-TEMAS = [
-    "programacion",
-    "inteligencia_artificial",
-    "bases_de_datos",
-    "deportes",
-    "finanzas",
-    "otros"
-]
-
-# Crear los directorios si no existen.
-os.makedirs(DESCARGAS_DIR, exist_ok=True)
-os.makedirs(RECEPCION_DIR, exist_ok=True)
-os.makedirs(TEMAS_DIR, exist_ok=True)
-
-# Crear el servidor MCP.
-mcp = FastMCP(
-    "Gestor de Documentos",
-    host=HOST,
-    port=PORT
-)
+mcp = FastMCP("Gestor de Documentos", host="127.0.0.1", port=8000)
 
 
-# ==================================================
-# 2. FUNCIONES AUXILIARES
-# ==================================================
+def nombre_txt(nombre: str) -> str:
+    """Se queda solo con el nombre (sin rutas) y le añade .txt si falta."""
+    nombre = os.path.basename(nombre.strip())
+    return nombre if nombre.endswith(".txt") else nombre + ".txt"
 
-def obtener_ruta_segura(directorio, nombre_archivo):
-    """
-    Comprueba que el nombre del archivo es válido
-    y que su ruta pertenece al directorio indicado.
-    """
-
-    if not nombre_archivo:
-        raise ValueError("El nombre del archivo está vacío.")
-
-    # No permitir rutas introducidas por el usuario.
-    if os.path.basename(nombre_archivo) != nombre_archivo:
-        raise ValueError("Nombre de archivo no válido.")
-
-    # Solo permitimos archivos de texto.
-    if not nombre_archivo.endswith(".txt"):
-        raise ValueError("Solo se permiten archivos .txt.")
-
-    base = os.path.realpath(directorio)
-
-    ruta = os.path.realpath(
-        os.path.join(base, nombre_archivo)
-    )
-
-    # Comprobar que el archivo está dentro del directorio.
-    if os.path.commonpath([base, ruta]) != base:
-        raise ValueError("Acceso fuera del directorio permitido.")
-
-    return ruta
-
-
-def obtener_tema_valido(tema):
-    """
-    Comprueba que el tema pertenece a la lista permitida.
-    """
-
-    if tema not in TEMAS:
-        raise ValueError(
-            f"Tema no válido. Temas disponibles: {', '.join(TEMAS)}"
-        )
-
-    return tema
-
-
-# ==================================================
-# 3. COPIAR ARCHIVOS A RECEPCIÓN
-# ==================================================
 
 @mcp.tool()
 def copiar_archivo(nombre_archivo: str) -> str:
-    """
-    Copia un archivo de texto desde descargas a recepción.
-    """
+    """Copia un archivo de la carpeta descargas a la carpeta recepcion."""
+    nombre = nombre_txt(nombre_archivo)
+    origen = os.path.join(DESCARGAS, nombre)
+    if not os.path.isfile(origen):
+        return f"Error: '{nombre}' no existe en descargas."
+    shutil.copy(origen, os.path.join(RECEPCION, nombre))
+    return f"'{nombre}' copiado a recepcion."
 
-    try:
-        origen = obtener_ruta_segura(
-            DESCARGAS_DIR,
-            nombre_archivo
-        )
-
-        destino = obtener_ruta_segura(
-            RECEPCION_DIR,
-            nombre_archivo
-        )
-
-        if not os.path.isfile(origen):
-            return f"Error: el archivo '{nombre_archivo}' no existe en descargas."
-
-        if os.path.exists(destino):
-            return f"Error: el archivo '{nombre_archivo}' ya existe en recepción."
-
-        shutil.copy2(origen, destino)
-
-        return f"Archivo '{nombre_archivo}' copiado correctamente a recepción."
-
-    except Exception as e:
-        return f"Error al copiar el archivo: {str(e)}"
-
-
-# ==================================================
-# 4. LISTAR ARCHIVOS DE RECEPCIÓN
-# ==================================================
-
-@mcp.tool()
-def listar_archivos_recepcion() -> str:
-    """
-    Devuelve los archivos pendientes de clasificación.
-    """
-
-    try:
-        archivos = sorted(
-            archivo
-            for archivo in os.listdir(RECEPCION_DIR)
-            if archivo.endswith(".txt")
-            and os.path.isfile(
-                os.path.join(RECEPCION_DIR, archivo)
-            )
-        )
-
-        if not archivos:
-            return "No hay archivos pendientes en recepción."
-
-        return "\n".join(archivos)
-
-    except Exception as e:
-        return f"Error al listar recepción: {str(e)}"
-
-
-# ==================================================
-# 5. LEER UN ARCHIVO DE RECEPCIÓN
-# ==================================================
-
-@mcp.tool()
-def leer_archivo(nombre_archivo: str) -> str:
-    """
-    Lee el contenido de un archivo de texto de recepción.
-    """
-
-    try:
-        ruta = obtener_ruta_segura(
-            RECEPCION_DIR,
-            nombre_archivo
-        )
-
-        if not os.path.isfile(ruta):
-            return f"Error: el archivo '{nombre_archivo}' no existe en recepción."
-
-        with open(ruta, "r", encoding="utf-8") as archivo:
-            contenido = archivo.read()
-
-        return contenido
-
-    except Exception as e:
-        return f"Error al leer el archivo: {str(e)}"
-
-
-# ==================================================
-# 6. CREAR ARCHIVOS DESDE TEXTO
-# ==================================================
 
 @mcp.tool()
 def crear_archivo(nombre_archivo: str, contenido: str) -> str:
-    """
-    Crea un archivo de texto nuevo en recepción.
-    """
-
-    try:
-
-        # Añadir la extensión si no se ha indicado.
-        if not nombre_archivo.endswith(".txt"):
-            nombre_archivo += ".txt"
-
-        ruta = obtener_ruta_segura(
-            RECEPCION_DIR,
-            nombre_archivo
-        )
-
-        if os.path.exists(ruta):
-            return f"Error: el archivo '{nombre_archivo}' ya existe."
-
-        with open(ruta, "w", encoding="utf-8") as archivo:
-            archivo.write(contenido)
-
-        return f"Archivo '{nombre_archivo}' creado correctamente en recepción."
-
-    except Exception as e:
-        return f"Error al crear el archivo: {str(e)}"
+    """Guarda un texto escrito por el usuario como archivo en recepcion."""
+    nombre = nombre_txt(nombre_archivo)
+    with open(os.path.join(RECEPCION, nombre), "w", encoding="utf-8") as f:
+        f.write(contenido)
+    return f"'{nombre}' creado en recepcion."
 
 
-# ==================================================
-# 7. MOVER ARCHIVOS A SU CARPETA TEMÁTICA
-# ==================================================
+@mcp.tool()
+def listar_archivos_recepcion() -> str:
+    """Lista los archivos de recepcion pendientes de clasificar."""
+    archivos = [a for a in os.listdir(RECEPCION) if a.endswith(".txt")]
+    return "\n".join(archivos) or "No hay archivos en recepcion."
+
+
+@mcp.tool()
+def leer_archivo(nombre_archivo: str) -> str:
+    """Devuelve el contenido de un archivo de recepcion."""
+    ruta = os.path.join(RECEPCION, nombre_txt(nombre_archivo))
+    if not os.path.isfile(ruta):
+        return "Error: ese archivo no existe en recepcion."
+    with open(ruta, encoding="utf-8") as f:
+        return f.read()
+
 
 @mcp.tool()
 def mover_archivo(nombre_archivo: str, tema: str) -> str:
-    """
-    Mueve un archivo desde recepción a su carpeta temática.
-    Crea la carpeta si todavía no existe.
-    """
+    """Mueve un archivo de recepcion a la carpeta de su tema (la crea si no existe)."""
+    if tema not in TEMAS:
+        return f"Error: tema no válido. Usa uno de: {', '.join(TEMAS)}"
+    nombre = nombre_txt(nombre_archivo)
+    origen = os.path.join(RECEPCION, nombre)
+    if not os.path.isfile(origen):
+        return f"Error: '{nombre}' no existe en recepcion."
+    destino = os.path.join(TEMAS_DIR, tema)
+    os.makedirs(destino, exist_ok=True)
+    shutil.move(origen, os.path.join(destino, nombre))
+    return f"'{nombre}' movido a la carpeta '{tema}'."
 
-    try:
-
-        # Comprobar que el tema está permitido.
-        tema = obtener_tema_valido(tema)
-
-        origen = obtener_ruta_segura(
-            RECEPCION_DIR,
-            nombre_archivo
-        )
-
-        # Crear la carpeta del tema si no existe.
-        carpeta_tema = os.path.join(TEMAS_DIR, tema)
-
-        os.makedirs(carpeta_tema, exist_ok=True)
-
-        destino = obtener_ruta_segura(
-            carpeta_tema,
-            nombre_archivo
-        )
-
-        if not os.path.isfile(origen):
-            return f"Error: el archivo '{nombre_archivo}' no existe en recepción."
-
-        if os.path.exists(destino):
-            return f"Error: el archivo '{nombre_archivo}' ya existe en {tema}."
-
-        shutil.move(origen, destino)
-
-        return f"Archivo '{nombre_archivo}' movido correctamente a '{tema}'."
-
-    except Exception as e:
-        return f"Error al mover el archivo: {str(e)}"
-
-
-# ==================================================
-# 8. LISTAR ARCHIVOS DE UN TEMA
-# ==================================================
 
 @mcp.tool()
 def listar_archivos_tema(tema: str) -> str:
-    """
-    Lista los documentos que pertenecen a una categoría.
-    """
+    """Lista los archivos guardados en la carpeta de un tema."""
+    carpeta = os.path.join(TEMAS_DIR, tema)
+    if tema not in TEMAS or not os.path.isdir(carpeta):
+        return f"No hay archivos del tema '{tema}'."
+    return "\n".join(os.listdir(carpeta)) or f"No hay archivos del tema '{tema}'."
 
-    try:
-
-        tema = obtener_tema_valido(tema)
-
-        carpeta_tema = os.path.join(TEMAS_DIR, tema)
-
-        if not os.path.isdir(carpeta_tema):
-            return f"No existe todavía la carpeta '{tema}'."
-
-        archivos = sorted(
-            archivo
-            for archivo in os.listdir(carpeta_tema)
-            if archivo.endswith(".txt")
-            and os.path.isfile(
-                os.path.join(carpeta_tema, archivo)
-            )
-        )
-
-        if not archivos:
-            return f"No hay documentos en la categoría '{tema}'."
-
-        return "\n".join(archivos)
-
-    except Exception as e:
-        return f"Error al listar la categoría: {str(e)}"
-
-
-# ==================================================
-# 9. INICIAR SERVIDOR MCP
-# ==================================================
 
 if __name__ == "__main__":
-
-    print(
-        f"Servidor MCP escuchando en http://{HOST}:{PORT}/mcp"
-    )
-
+    print("Servidor MCP en http://127.0.0.1:8000/mcp")
     mcp.run(transport="streamable-http")
