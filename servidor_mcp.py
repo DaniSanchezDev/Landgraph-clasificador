@@ -15,6 +15,7 @@ TEMAS_DIR = os.path.join(BASE, "temas")
 for carpeta in (DESCARGAS, RECEPCION, TEMAS_DIR):
     os.makedirs(carpeta, exist_ok=True)
 
+# Ruta donde hosteamos el MCP y puerto
 mcp = FastMCP("Gestor de Documentos", host="127.0.0.1", port=8000)
 
 
@@ -24,6 +25,7 @@ def nombre_txt(nombre: str) -> str:
     return nombre if nombre.endswith(".txt") else nombre + ".txt"
 
 
+#! Aqui están las TOOLS empleadas
 @mcp.tool()
 def copiar_archivo(nombre_archivo: str) -> str:
     """Copia un archivo de la carpeta descargas a la carpeta recepcion."""
