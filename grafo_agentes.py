@@ -64,7 +64,10 @@ async def crear_grafo():
         {"gestor": {"transport": "streamable_http", "url": "http://127.0.0.1:8000/mcp"}}
     )
     tools = {t.name: t for t in await cliente.get_tools()}
-    print("Tools MCP cargadas:", ", ".join(tools))
+    print(f"\nHerramientas MCP disponibles ({len(tools)}):")
+    for t in tools.values():
+        descripcion = (t.description or "").strip().split("\n")[0]
+        print(f"  • {t.name:<27} {descripcion}")
 
     # 2. Un agente por funcionalidad, cada uno con sus tools
     recepcion = create_react_agent(

@@ -1,28 +1,89 @@
-# Gestor de documentos con LangGraph y MCP
+# Clasificador de documentos con LangGraph y MCP
 
-Este proyecto implementa los requisitos del enunciado:
+Asistente de terminal que gestiona archivos de texto mediante lenguaje natural.
+Un **grafo LangGraph** decide qué agente atiende cada petición, y los agentes
+trabajan sobre el disco a través de las herramientas que expone un
+**servidor MCP**. El LLM puede ser **Gemini** (nube) u **Ollama** (local).
 
-- `servidor_mcp.py` expone las herramientas MCP para copiar, crear, leer,
-  mover y listar archivos de texto.
-- `grafo_agentes.py` construye un grafo LangGraph con un enrutador y tres
-  agentes: recepción, clasificación y listado.
-- `config.py` centraliza la conexión al LLM y permite alternar Gemini y Ollama.
+## Cómo funciona
 
-## Preparación
-
-Con el entorno virtual activado, instala las dependencias:
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+Usuario ──► enrutador (LLM) ──┬──► recepcion     ──► fin
+                              ├──► clasificador  ──► fin
+                              └──► listado       ──► fin
+                                        │
+                                        ▼
+                         Servidor MCP (http://127.0.0.1:8000/mcp)
+                                        │
+                                        ▼
+                                  documentos/
 ```
 
-`mcp<2` es intencionado: la versión instalada de `langchain-mcp-adapters`
-requiere la API 1.x de MCP.
+1. **Enrutador**: el LLM lee la petición y elige uno de los tres agentes.
+2. **Agentes**:
 
-Copia `.env.example` como `.env` y completa la clave de Gemini. El `.env`
-actual no se sube al repositorio porque contiene secretos.
+   | Agente         | Qué hace                                                        | Herramientas MCP                                   |
+   |----------------|-----------------------------------------------------------------|----------------------------------------------------|
+   | `recepcion`    | Copia un archivo de `descargas` o guarda un texto como archivo. | `copiar_archivo`, `crear_archivo`                  |
+   | `clasificador` | Clasifica todos los archivos de `recepcion` y los mueve a su tema. | `listar_archivos_recepcion`, `leer_archivo`, `mover_archivo` |
+   | `listado`      | Lista los archivos de un tema o los pendientes en `recepcion`.  | `listar_archivos_tema`, `listar_archivos_recepcion` |
 
-Para usar Gemini basta con:
+   `recepcion` y `listado` son agentes ReAct (el LLM decide qué herramienta
+   usar). El `clasificador` recorre los archivos desde el código y solo pide
+   al LLM el tema de cada uno, para evitar que modelos pequeños se inventen
+   nombres de archivo.
+
+3. **Temas disponibles** (definidos en [config.py](config.py)):
+   `programacion`, `inteligencia_artificial`, `bases_de_datos`, `deportes`,
+   `finanzas`, `otros`. Si un texto no encaja en ninguno, va a `otros`.
+
+## Estructura del proyecto
+
+```
+├── config.py          # Lista de temas y conexión con el LLM (Gemini u Ollama)
+├── servidor_mcp.py    # Servidor MCP con las herramientas de archivos
+├── grafo_agentes.py   # Grafo LangGraph: enrutador + 3 agentes + bucle de chat
+├── requirements.txt
+├── .env.example       # Plantilla de configuración
+└── documentos/
+    ├── descargas/     # Archivos de origen (incluye 3 ejemplos)
+    ├── recepcion/     # Archivos pendientes de clasificar
+    └── temas/<tema>/  # Archivos ya clasificados
+```
+
+Las carpetas de `documentos/` se crean solas al arrancar el servidor.
+`recepcion/` y `temas/` están en `.gitignore`.
+
+## Instalación
+
+Requiere Python 3.10 o superior.
+
+**PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+**Bash (Git Bash en Windows)**
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate
+pip install -r requirements.txt
+```
+
+> En Linux o macOS la activación es `source .venv/bin/activate`.
+
+> `mcp<2` es intencionado: `langchain-mcp-adapters` necesita la API 1.x de MCP.
+
+## Configuración
+
+Copia `.env.example` como `.env` y elige el proveedor. El `.env` no se sube al
+repositorio porque contiene la clave API.
+
+**Gemini**
 
 ```env
 GEMINI_API_KEY=tu_clave
@@ -30,43 +91,91 @@ PROVEEDOR_LLM=gemini
 MODELO_LLM=gemini-3.5-flash-lite
 ```
 
-Para probar con Ollama local, instala Ollama, ejecuta `ollama pull llama3.1`
-y cambia solamente estas dos variables:
+**Ollama (local)** — instala Ollama y ejecuta `ollama pull llama3.1`:
 
 ```env
 PROVEEDOR_LLM=ollama
 MODELO_LLM=llama3.1
 ```
 
+Si no se define nada, se usa Ollama con `llama3.1` por defecto.
+
 ## Ejecución
 
-Abre dos terminales en esta carpeta. En la primera inicia el servicio MCP:
+Necesitas **dos terminales** en la carpeta del proyecto, cada una con el
+entorno virtual activado (`.\.venv\Scripts\Activate.ps1` en PowerShell o
+`source .venv/Scripts/activate` en Bash).
 
-```powershell
-.\.venv\Scripts\python.exe servidor_mcp.py
-```
+1. Arranca el servidor MCP y déjalo abierto:
 
-Mantén esa terminal abierta. En la segunda inicia el grafo:
+   ```
+   python servidor_mcp.py
+   ```
 
-```powershell
-.\.venv\Scripts\python.exe grafo_agentes.py
-```
+2. Arranca el asistente:
 
-El servidor crea automáticamente `documentos/descargas`,
-`documentos/recepcion` y `documentos/temas`.
+   ```
+   python grafo_agentes.py
+   ```
 
-## Secuencia de prueba para las capturas
+Escribe tus peticiones tras `Usuario:` y `salir` para terminar. En pantalla
+verás el agente elegido (`[enrutador -> ...]`) y la respuesta de cada
+herramienta (`[tool ...]`).
 
-1. Crea manualmente `documentos/descargas/deporte.txt` con el contenido
-   breve `partido de fútbol`.
-2. En el agente escribe: `Copia deporte.txt desde descargas a recepción`.
-3. Escribe: `Guarda un archivo llamado ia con el texto redes neuronales`.
-4. Escribe: `Clasifica todos los documentos pendientes`.
-5. Escribe: `Lista los archivos del tema deportes`.
-6. Escribe: `Lista los archivos del tema inteligencia_artificial`.
-7. Escribe `salir`.
+## Ejemplo de uso
 
-Para el PDF, captura la terminal del servidor mostrando que está escuchando y
-la terminal del agente mostrando los pasos 2 a 6, incluida la línea
-`Agente seleccionado` y las respuestas de las herramientas. No incluyas la
-clave API en ninguna captura.
+Usando los archivos de ejemplo de `documentos/descargas/`:
+
+| Petición                                                     | Agente         |
+|--------------------------------------------------------------|----------------|
+| `Copia deportes.txt desde descargas a recepción`             | `recepcion`    |
+| `Copia finanzas.txt desde descargas a recepción`             | `recepcion`    |
+| `Guarda un archivo llamado ia con el texto redes neuronales` | `recepcion`    |
+| `Lista los archivos de recepción`                            | `listado`      |
+| `Clasifica todos los documentos pendientes`                  | `clasificador` |
+| `Lista los archivos del tema deportes`                       | `listado`      |
+| `Lista los archivos del tema inteligencia_artificial`        | `listado`      |
+
+### Dónde acaba cada archivo
+
+El clasificador mueve cada archivo de `recepcion` a
+`documentos/temas/<tema>/`, donde `<tema>` es uno de los seis temas fijos:
+
+| Tema                      | Carpeta de destino                           |
+|---------------------------|----------------------------------------------|
+| `programacion`            | `documentos/temas/programacion/`             |
+| `inteligencia_artificial` | `documentos/temas/inteligencia_artificial/`  |
+| `bases_de_datos`          | `documentos/temas/bases_de_datos/`           |
+| `deportes`                | `documentos/temas/deportes/`                 |
+| `finanzas`                | `documentos/temas/finanzas/`                 |
+| `otros`                   | `documentos/temas/otros/`                    |
+
+- La carpeta de un tema solo se crea cuando se mueve a ella el primer archivo.
+- Va a `otros` el texto que no trata claramente de ningún tema, y también
+  cuando la respuesta del LLM no coincide con ningún tema de la lista.
+- El tema lo decide el LLM leyendo el contenido, no el nombre del archivo,
+  así que el resultado puede variar según el modelo.
+
+Con el ejemplo anterior, lo esperado es:
+
+| Archivo         | Contenido                   | Tema esperado             |
+|-----------------|-----------------------------|---------------------------|
+| `deportes.txt`  | Fútbol baloncesto deporte   | `deportes`                |
+| `finanzas.txt`  | Inversiones ahorro economía | `finanzas`                |
+| `ia.txt`        | redes neuronales            | `inteligencia_artificial` |
+
+Si además copias `programacion.txt`, debería acabar en `programacion`.
+
+## Herramientas del servidor MCP
+
+| Herramienta                 | Descripción                                               |
+|-----------------------------|-----------------------------------------------------------|
+| `copiar_archivo`            | Copia un `.txt` de `descargas` a `recepcion`.             |
+| `crear_archivo`             | Crea un `.txt` en `recepcion` con el texto indicado.      |
+| `listar_archivos_recepcion` | Lista los `.txt` pendientes en `recepcion`.               |
+| `leer_archivo`              | Devuelve el contenido de un archivo de `recepcion`.       |
+| `mover_archivo`             | Mueve un archivo de `recepcion` a `temas/<tema>`.         |
+| `listar_archivos_tema`      | Lista los archivos de un tema.                            |
+
+Todas añaden `.txt` al nombre si falta y descartan rutas, de modo que solo
+pueden actuar dentro de `documentos/`.
